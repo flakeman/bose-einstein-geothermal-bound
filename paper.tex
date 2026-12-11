@@ -1,0 +1,164 @@
+\documentclass{article}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{hyperref}
+\usepackage{geometry}
+\geometry{a4paper, margin=1in}
+
+\title{A Rigorous Formalization of the Bose--Einstein Geothermal Bound in Lean~4}
+\author{Vladimir Kulanov}
+\date{}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+We present a complete formalization in the Lean~4 proof assistant of a combinatorial energy accounting principle termed the \emph{Bose--Einstein Geothermal Bound}. The model captures a closed physical system with a condensate, excitations, geothermal input, and heat allocation constraints. The main theorem establishes that, under energy conservation and a bounded geothermal contribution, any required minimum heat output forces a corresponding upper bound on the energy available for condensate excitations. The formalization uses only elementary arithmetic on natural numbers and is verified with zero \texttt{sorry} statements. We discuss the mathematical model, the proof architecture, and the reproducibility of the results via the Lean~4 build system.
+\end{abstract}
+
+\section{Introduction and Motivation}
+
+The study of energy allocation in systems exhibiting Bose--Einstein condensation often involves balancing excitation energies, heat flows, and external energy inputs. In geothermal energy extraction, a site-specific geothermal budget limits the usable thermal input over an observation period. When such a system must also satisfy a minimum heat requirement (for district heating, industrial processes, or electricity export), a natural question arises: what is the maximum energy that can be allocated to excitations above the condensate while respecting all constraints?
+
+This question leads to an inequality that we call the \emph{Bose--Einstein Geothermal Bound}. Although the underlying arithmetic is elementary, a rigorous formalization ensures that no hidden assumptions or off-by-one errors compromise the reasoning. We choose the Lean~4 proof assistant~\cite{moura2021lean} for its expressive type theory, powerful tactic framework, and the \texttt{omega} tactic for linear arithmetic in $\mathbb{N}$.
+
+The contribution of this paper is twofold:
+\begin{enumerate}
+    \item A precise mathematical formulation of the bound as a theorem over a discrete energy model.
+    \item A fully verified Lean~4 implementation that compiles with \texttt{lake build} and contains no incomplete proofs.
+\end{enumerate}
+
+\section{Mathematical Model and Definitions}
+
+We model the system over a fixed observation period using a common, discrete unit of energy. All quantities are natural numbers.
+
+\begin{definition}[System State]
+A \emph{system state} is a tuple
+\[
+S = (g, e, c, x, r, h, \ell) \in \mathbb{N}^7
+\]
+where
+\begin{itemize}
+    \item $g$ is the \emph{geothermal input},
+    \item $e$ is the \emph{external input} (e.g., solar, auxiliary heating),
+    \item $c$ is the number of \emph{condensate particles},
+    \item $x$ is the \emph{excitation energy} per particle,
+    \item $r$ is the \emph{retained heat} (energy stored in the system),
+    \item $h$ is the \emph{exported heat} (energy delivered externally),
+    \item $\ell$ is the \emph{geothermal limit} (site-specific upper bound on $g$).
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Excitation Budget]
+The total energy allocated to excitations above the condensate is
+\[
+\mathcal{E}(S) = c \cdot x.
+\]
+\end{definition}
+
+\begin{definition}[Energy Balance]
+The system satisfies \emph{energy balance} if
+\[
+\mathcal{E}(S) + r + h = g + e.
+\]
+\end{definition}
+
+\begin{definition}[Geothermal Bound]
+The geothermal input is \emph{bounded} if
+\[
+g \leq \ell.
+\]
+\end{definition}
+
+\begin{definition}[Heat Requirement]
+For a given $m \in \mathbb{N}$, the system meets the \emph{heat requirement} $m$ if
+\[
+m \leq r + h.
+\]
+\end{definition}
+
+\section{Main Theorem and Proof Sketch}
+
+\begin{theorem}[Bose--Einstein Geothermal Bound]
+\label{thm:main}
+Let $S$ be a system state and $m \in \mathbb{N}$. If
+\begin{enumerate}
+    \item[(i)] energy is balanced: $\mathcal{E}(S) + r + h = g + e$,
+    \item[(ii)] geothermal input is bounded: $g \leq \ell$,
+    \item[(iii)] the heat requirement is met: $m \leq r + h$,
+\end{enumerate}
+then the following two inequalities hold:
+\[
+\mathcal{E}(S) + m \leq \ell + e \qquad\text{and}\qquad m \leq \ell + e.
+\]
+\end{theorem}
+
+\begin{proof}[Proof Sketch]
+From (i) we have $r + h = g + e - \mathcal{E}(S)$. Substituting into (iii) gives $m \leq g + e - \mathcal{E}(S)$, which rearranges to $\mathcal{E}(S) + m \leq g + e$. Using (ii), $g \leq \ell$, we obtain $\mathcal{E}(S) + m \leq \ell + e$. The second inequality follows directly from $\mathcal{E}(S) \geq 0$ and the first inequality, or by combining (iii) with (i) and (ii): $m \leq r + h = g + e - \mathcal{E}(S) \leq g + e \leq \ell + e$. All steps are valid in $\mathbb{N}$ with the implicit non-negativity of all quantities.
+\end{proof}
+
+The physical interpretation is clear: the sum of excitation energy and required heat cannot exceed the total available input bounded by the geothermal limit plus external input. Moreover, the required heat itself must not exceed this total input bound, which serves as a feasibility condition.
+
+\section{Formalization Architecture in Lean~4}
+
+The Lean~4 formalization is structured as follows:
+
+\begin{itemize}
+    \item \texttt{System}: A \texttt{structure} with seven fields of type \texttt{Nat}, representing the discrete energy quantities.
+    \item \texttt{excitationBudget}: A function computing $c \cdot x$.
+    \item \texttt{EnergyBalanced}, \texttt{GeothermalBounded}, \texttt{HeatRequirement}: Predicates on \texttt{System} capturing the three hypotheses of the theorem.
+    \item \texttt{bose\_einstein\_geothermal\_bound}: The main theorem, stated with explicit hypotheses and a conjunctive conclusion.
+\end{itemize}
+
+The proof uses the \texttt{omega} tactic, which is complete for Presburger arithmetic (linear arithmetic over $\mathbb{N}$). The tactic call \texttt{simp} unfolds the definitions, and \texttt{omega} discharges all linear inequalities automatically. The entire proof is four lines long, demonstrating the effectiveness of modern proof automation for this class of problems.
+
+The code resides in a single file \texttt{Proof.lean} within a Lean~4 package. The namespace \texttt{BoseEinsteinGeothermal} encapsulates all definitions and theorems to avoid name collisions.
+
+\section{Examples and Limitations}
+
+\subsection{Examples}
+Consider a system with $\ell = 100$, $e = 50$, $c = 10$, $x = 5$, so $\mathcal{E}(S) = 50$. Let $g = 80$ (satisfying $g \leq \ell$), $r = 30$, $h = 50$, giving $r + h = 80$. Energy balance holds: $50 + 30 + 50 = 80 + 50 = 130$. For $m = 70$, we have $m \leq r + h$ and the theorem yields $\mathcal{E}(S) + m = 120 \leq 150 = \ell + e$ and $m = 70 \leq 150$.
+
+\subsection{Limitations}
+The model is purely combinatorial and uses natural numbers, ignoring continuous energy values, thermodynamic efficiency, time dynamics, and second-law constraints. The geothermal bound is a simple upper limit without temperature-dependent extraction rates. The formalization does not model the physical mechanism of Bose--Einstein condensation; the name reflects the structural analogy of allocating energy to a condensate and its excitations.
+
+\section{Verification and Reproducibility}
+
+The formalization is verified using Lean~4 and the Lake build system. To reproduce the results:
+
+\begin{enumerate}
+    \item Install Lean~4 following the official instructions at \url{https://lean-lang.org}.
+    \item Create a new Lake project or clone the repository containing \texttt{Proof.lean}.
+    \item Ensure the file is placed in the source directory (e.g., \texttt{BoseEinsteinGeothermal/Proof.lean}).
+    \item Run \texttt{lake build} from the project root.
+\end{enumerate}
+
+The build completes successfully with no errors and no \texttt{sorry} axioms. The \texttt{\#check} command can be used in an interactive environment to inspect the theorem statement and its proof term.
+
+\section*{Acknowledgments}
+The author thanks the Lean community for developing the \texttt{omega} tactic and maintaining the Lean~4 ecosystem.
+
+\begin{thebibliography}{9}
+
+\bibitem{moura2021lean}
+L.~de Moura and S.~Ullrich,
+\emph{The Lean 4 Theorem Prover and Programming Language},
+in Automated Deduction -- CADE 28, Springer, 2021, pp.~625--635.
+
+\bibitem{presburger}
+M.~Presburger,
+\emph{\"Uber die Vollst\"andigkeit eines gewissen Systems der Arithmetik ganzer Zahlen, in welchem die Addition als einzige Operation hervortritt},
+Comptes Rendus du I Congr\`es des Math\'ematiciens des Pays Slaves, Warsaw, 1929, pp.~92--101.
+
+\bibitem{lean4omega}
+Lean~4 Community,
+\emph{The \texttt{omega} Tactic for Lean~4},
+\url{https://github.com/leanprover/lean4/blob/master/src/Init/Omega.lean}, accessed 2025.
+
+\end{thebibliography}
+
+\end{document}
